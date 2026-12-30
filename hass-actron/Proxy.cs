@@ -15,9 +15,17 @@ namespace HMX.HASSActron
 		private static HttpClient _httpClient = null;
 		private static int _iWaitTime = 5000; //ms
 		private static int _iDefaultTTL = 60; //s
-		private static IPAddress _ipProxy = null;
 		private static object _oProxyLock = new object();
-		private static DateTime _dtProxyIPValidity = DateTime.MinValue;
+		private static Dictionary<string, (IPAddress Address, DateTime Validity)> _dProxyCache = new Dictionary<string, (IPAddress, DateTime)>(StringComparer.OrdinalIgnoreCase);
+
+		// The Host header comes from the caller, so only forward to the names the Actron Connect unit uses.
+		private static HashSet<string> _hsAllowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"actron-connect.actronair.com.au",
+			"actron.ninja.is",
+			"que.actronair.com.au",
+			"updates.lx-cloud.com"
+		};
 
 		static Proxy()
 		{
@@ -47,11 +55,10 @@ namespace HMX.HASSActron
 
 			lock (_oProxyLock)
 			{
-				if (_dtProxyIPValidity >= DateTime.Now)
+				if (_dProxyCache.TryGetValue(strHost, out var cached) && cached.Validity >= DateTime.Now)
 				{
-					Logging.WriteDebugLog("Proxy.GetTargetAddress() Using cached entry: {0}", _ipProxy.ToString());
-					ipResult = _ipProxy;
-					goto Cleanup;
+					Logging.WriteDebugLog("Proxy.GetTargetAddress() Using cached entry: {0}", cached.Address.ToString());
+					return cached.Address;
 				}
 			}
 
@@ -97,8 +104,7 @@ namespace HMX.HASSActron
 			{
 				if (ipResult != null)
 				{
-					_ipProxy = ipResult;
-					_dtProxyIPValidity = DateTime.Now.AddSeconds(_iDefaultTTL);
+					_dProxyCache[strHost] = (ipResult, DateTime.Now.AddSeconds(_iDefaultTTL));
 				}
 			}
 
@@ -118,6 +124,12 @@ namespace HMX.HASSActron
 
 			Logging.WriteDebugLog("Proxy.ForwardDataToOriginalWebService() URL: " + strURL);
 
+			if (!_hsAllowedHosts.Contains(strHost))
+			{
+				Logging.WriteDebugLog("Proxy.ForwardDataToOriginalWebService() Abort (unknown host)");
+				return;
+			}
+
 			ipProxy = await GetTargetAddress(strHost);
 			if (ipProxy == null)
 			{
@@ -132,11 +144,15 @@ namespace HMX.HASSActron
 			httpClient = new HttpClient(httpClientHandler);
 
 			httpClient.DefaultRequestHeaders.Connection.Add("close");
-			httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(strUserAgent);
-			httpClient.DefaultRequestHeaders.Add("X-Ninja-Token", strNinjaToken);
+			// These values come from the caller. This method is async void, so an exception here would end the process.
+			httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", strUserAgent);
+			httpClient.DefaultRequestHeaders.TryAddWithoutValidation("X-Ninja-Token", strNinjaToken);
 
 			stringContent = new StringContent(strData);
-			stringContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(strContentType);
+			if (System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(strContentType, out var contentType))
+				stringContent.Headers.ContentType = contentType;
+			else
+				stringContent.Headers.ContentType = null;
 
 			try
 			{
@@ -175,9 +191,16 @@ namespace HMX.HASSActron
 			IPAddress ipProxy;
 			string strURL = string.Format("http://{0}{1}", strHost, strPath);
 
-			Logging.WriteDebugLog("Proxy.ForwardRequestToOriginalWebService() URL: " + strURL);
+			Logging.WriteDebugLog("Proxy.ForwardRequestToOriginalWebService() URL: " + strURL.Split('?')[0]);
 
 			response.ProxySuccessful = true;
+
+			if (!_hsAllowedHosts.Contains(strHost))
+			{
+				Logging.WriteDebugLog("Proxy.ForwardRequestToOriginalWebService() Abort (unknown host)");
+				response.ProxySuccessful = false;
+				goto Cleanup;
+			}
 
 			ipProxy = await GetTargetAddress(strHost);
 			if (ipProxy == null)
@@ -194,7 +217,7 @@ namespace HMX.HASSActron
 			httpClient = new HttpClient(httpClientHandler);
 
 			httpClient.DefaultRequestHeaders.Connection.Add("close");
-			httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(strUserAgent);
+			httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", strUserAgent);
 			
 			try
 			{
@@ -222,7 +245,7 @@ namespace HMX.HASSActron
 				{
 					response.ResponseCode = httpResponse.StatusCode;
 					response.Response = await httpResponse.Content.ReadAsStringAsync();
-					Logging.WriteDebugLog("Response: " + response.Response);
+					Logging.WriteDebugLog("Response: " + httpResponse.StatusCode);
 				}
 				else
 				{

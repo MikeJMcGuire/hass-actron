@@ -33,7 +33,7 @@
   },
   "schema": {
     "MQTTUser": "str?",
-    "MQTTPassword": "str?",
+    "MQTTPassword": "password?",
     "MQTTBroker": "str",
     "MQTTLogs": "bool?",
     "MQTTTLS": "bool?",
