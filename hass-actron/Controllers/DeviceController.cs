@@ -179,7 +179,7 @@ namespace HMX.HASSActron.Controllers
 			strHost = Request.Host.Host;
 			strPage = string.Format("/rest/{0}/block/{1}/activate?user_access_token={2}", version, device, user_access_token);
 
-			Logging.WriteDebugLog("DeviceController.Activate() Client: {0}:{1} GET http://{2}", HttpContext.Connection.RemoteIpAddress.ToString(), HttpContext.Connection.RemotePort.ToString(), strHost + strPage);
+			Logging.WriteDebugLog("DeviceController.Activate() Client: {0}:{1} GET http://{2}", HttpContext.Connection.RemoteIpAddress.ToString(), HttpContext.Connection.RemotePort.ToString(), strHost + strPage.Split('?')[0]);
 
 			HttpContext.Response.Headers.Append("Pragma", new Microsoft.Extensions.Primitives.StringValues("no-cache"));
 			HttpContext.Response.Headers.Append("Cache-Control", new Microsoft.Extensions.Primitives.StringValues("no-cache"));
@@ -216,7 +216,7 @@ namespace HMX.HASSActron.Controllers
 			strHost = Request.Host.Host;
 			strPage = string.Format("/rest/{0}/block/{1}?user_access_token={2}", version, device, user_access_token);
 
-			Logging.WriteDebugLog("DeviceController.ActivateDelete() Client: {0}:{1} DELETE http://{2}", HttpContext.Connection.RemoteIpAddress.ToString(), HttpContext.Connection.RemotePort.ToString(), strHost + strPage);
+			Logging.WriteDebugLog("DeviceController.ActivateDelete() Client: {0}:{1} DELETE http://{2}", HttpContext.Connection.RemoteIpAddress.ToString(), HttpContext.Connection.RemotePort.ToString(), strHost + strPage.Split('?')[0]);
 
 			HttpContext.Response.Headers.Append("Pragma", new Microsoft.Extensions.Primitives.StringValues("no-cache"));
 			HttpContext.Response.Headers.Append("Cache-Control", new Microsoft.Extensions.Primitives.StringValues("no-cache"));
